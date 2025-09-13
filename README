@@ -1,0 +1,80 @@
+Ghita Maria
+321CC
+
+Pentru Makefili am folosit fisierul din labortaorul 7.
+Comunicarea dintre server si clienti se realizeaza print socket uri, iar multiplexarea
+se gestioneaza prin fd_set si functia select. Pentru a sti cum sa le folosesc m am documentat si inpirat de aici (<https://linux.die.net/man/3/fd_set> si 
+<https://github.com/seifzadeh/c-network-programming-best-snipts/blob/master/Handle%20multiple%20socket%20connections%20with%20fd_set%20and%20select%20on%20Linux>)
+
+## 'helpers.h'
+
+    -structura client_info contine informatiile despre un client si anume: id ul, descriptorul socketului TCP asociat clietului si addr care contine adresa Ip si portul lientului. Este folosita pt a identifica si gestiona clientii conectati la server
+    -structura udp_msg reprezinta mesajul primit prin UDP, le primeste si le interpreteza  inainte de a le distribui clientilor abonati
+    -structura text_msg: mesaul care urmeaza sa fie trimis clientilor TCP
+    -structura topic_vector: lista topicurilor la care un client este abonat
+    -structura client_t: informatiile despre un cient, abonamente si starea conexiunii(bool connected)
+
+## 'server.c'
+
+    -conectarea clientiilor TCP la server, trimiterea comenzilor si primirea
+mesajelor
+    -meszajele UDP sunt primite si distribuite clientilor abonati
+    -clientii se aboneaza si dezaboneaza de la topicuri
+    -am implementat si prima parte a wildcardurilor pentru topicuri (+ si *)
+    -am folosit fd_set si select pentu a monitoriza mai multe socketuri in acelas
+timp
+    -clientii se pot deconecta de la server
+
+1) functia add_subscription();
+    -adauga un topic in lista de abonamente ale unui client
+    -verifica daca clientul este deja abonat si realoca memoria pentru lista de
+topicuri si adauga noul topic
+2) functia remove_subscription();
+    -elimina un topic din lista de abonamente ale unui client
+    -gaseste topicul in lista de abonamente si il sterge, apoi realoca memorie
+3) functia find_client_by_id();
+    -cauta clientul in lista de clienti dupa ID
+4) functia create_new_client();
+    -creeaza un nou client si il adauga in lista de clienti
+5) functia get_or_create();
+    -cauta un client dupa ID si daca nu exista il creeaza
+6) functia send_msg();
+    -trimite mesajul catre un client printr un socket TCP, care contine un header cu lungimea s tipul mesajului urmat de payload
+7) functia build_text_from_udp();
+    -construieste un mesaj text pe baza unui mesaj UDP primit si a informatiiolor despre sursa mesajului. In functie de tipul de date le formateaza.
+    -adresa IP si portul sunt extrase din src
+    -topicul este pus in txt->topic
+    -in functie de tipul de date(int, short_real, float, string), valorile sunt interpretate si convertote in stringuri si stocate in txt->text
+8) functia wildcard();
+    -verifia daca un  topic sse potriveste cu un abonament care contine wildcarduri (+ sau *)
+9) functia send_msg_to_connected_clients();
+    -trimite un mesaj text catre toti clientii conectati care sunt abonati la topicul specificat
+    -se parcurg toti clientii gestionati de server
+    -daca clientul nu este conetat trece la urmatorul client
+    -parcurge lista de topicuri la care clientul este abonat
+    -compara fiecare topic din lista clientului cu topicul mesajului
+    -daca cientul este abonat la topicul mesajului, functia send_msg trimite mesajul catre clienti
+---------In main:
+    -se afla functia principala care initializeaza serverul si gestioneaza logica principala
+    -creeaza socketurile TCP si UDP
+    -select pentru multiplexare
+    -gestioneaza cnexiunile clientilor si mesajele
+    -SO_REUSEADDR permite ca adresa si portul sa fir reutilizate si serverul sa poata fi repornit imediat
+    -TCP_NODELAY dezactiveaza algoritmul lui Nagle
+    -bind asociaza socketurile UDP si TCP u adresa si portul
+    -am uilizat fd_set si select pentru ca mi a fost mai usor sa le folosesc in implementarea logicii
+
+## 'subscriber.c'
+
+1) functia send_cmd();
+    -triite o comanda serverului in functie de inputul primit de la utilizator
+    -sscanf pt a interpreta comanda utilizatorului
+    -trimite mesajul serverului, mesaj care contine tipul comenzii (0,1,12 asa cum se specfica in cerinta) si payload ul.
+2) In main:
+    -se creeaza un socket TCP si s econecteaza la server
+    -trimite id ul clientului catre server
+    -se fol fd_set si slect pentru a monitoriza simultan inputul si mesajele primite de la server
+    -cieste comenzi de la utilizator si le trimite catre server(send_cmd)
+    -primeste mesaje de la serve, le afiseaza
+    -inchjide socketul si opreste executia
+    -gestioneaza conexiunea si interactiunea cu serverul
